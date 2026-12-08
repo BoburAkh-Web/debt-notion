@@ -1,4 +1,14 @@
-import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { getCustomerDetails, type CustomerDetails } from "@/db/customerDetails";
+import type { Debt, Payment } from "@/db/types";
+import { getUnpaidDebts, type Summary } from "@/logic/balance";
+import { formatShortDate } from "@/utils/date";
+import { formatMoney } from "@/utils/format";
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useState } from "react";
 import {
@@ -9,14 +19,6 @@ import {
   Text,
   View,
 } from "react-native";
-import {
-  getCustomerDetails,
-  type CustomerDetails,
-} from "@/db/customerDetails";
-import type { Debt, Payment } from "@/db/types";
-import { getUnpaidDebts, type Summary } from "@/logic/balance";
-import { formatShortDate } from "@/utils/date";
-import { formatMoney } from "@/utils/format";
 
 type HistoryItem =
   | { kind: "debt"; key: string; at: number; debt: Debt; isPaid: boolean }
@@ -108,29 +110,29 @@ export default function CustomerScreen() {
 
       <View style={s.actions}>
         {summary.balance > 0 && (
-          <Link
-            href={{
-              pathname: "/payment/[customerId]",
-              params: { customerId },
-            }}
-            asChild
+          <Pressable
+            style={[s.btn, s.btnPrimary]}
+            onPress={() =>
+              router.push({
+                pathname: "/payment/[customerId]",
+                params: { customerId: String(customerId) },
+              })
+            }
           >
-            <Pressable style={[s.btn, s.btnPrimary]}>
-              <Text style={s.btnPrimaryText}>To'lov</Text>
-            </Pressable>
-          </Link>
-        )}
-        <Link
-          href={{
-            pathname: "/debt/new",
-            params: { customerId: String(customerId) },
-          }}
-          asChild
-        >
-          <Pressable style={s.btn}>
-            <Text style={s.btnText}>+ Yana qarz</Text>
+            <Text style={s.btnPrimaryText}>To'lov</Text>
           </Pressable>
-        </Link>
+        )}
+        <Pressable
+          style={s.btn}
+          onPress={() =>
+            router.push({
+              pathname: "/debt/new",
+              params: { customerId: String(customerId) },
+            })
+          }
+        >
+          <Text style={s.btnText}>+ Yana qarz</Text>
+        </Pressable>
       </View>
 
       <Text style={s.sectionTitle}>Tarix</Text>

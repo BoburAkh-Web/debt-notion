@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { getCustomerDetails } from "@/db/customerDetails";
 import { createPayment } from "@/db/payments";
+import { rescheduleReminders } from "@/notifications/schedule";
 import { formatInput, formatMoney, parseMoney } from "@/utils/format";
 
 export default function PaymentScreen() {
@@ -38,6 +39,7 @@ export default function PaymentScreen() {
     setSaving(true);
     try {
       await createPayment(db, id, value);
+      rescheduleReminders(db).catch(() => {});
       router.back();
     } catch {
       setError("Saqlashda xato. Qaytadan urinib ko'ring");

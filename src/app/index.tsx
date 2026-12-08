@@ -1,9 +1,15 @@
-import { Link, useFocusEffect, type Href } from "expo-router";
-import { useSQLiteContext } from "expo-sqlite";
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { getDebtors, type DebtorRow } from "@/db/debtors";
+import {
+  rescheduleReminders,
+  setupNotifications,
+} from "@/notifications/schedule";
+import { CHANNEL_ID } from "@/notifications/schedule"; // TEST — keyin o'chirish
 import { formatMoney } from "@/utils/format";
+import { Link, router, useFocusEffect, type Href } from "expo-router";
+import * as Notifications from "expo-notifications"; // TEST — keyin o'chirish
+import { useSQLiteContext } from "expo-sqlite";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 function MenuButton({
   href,
@@ -19,25 +25,23 @@ function MenuButton({
   primary?: boolean;
 }) {
   return (
-    <Link href={href} asChild>
-      <Pressable style={[s.menuBtn, primary && s.menuBtnPrimary]}>
-        <Text style={s.menuIcon}>{icon}</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.menuTitle, primary && { color: "#fff" }]}>
-            {title}
+    <Pressable
+      style={[s.menuBtn, primary && s.menuBtnPrimary]}
+      onPress={() => router.push(href)}
+    >
+      <Text style={s.menuIcon}>{icon}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[s.menuTitle, primary && { color: "#fff" }]}>{title}</Text>
+        {!!subtitle && (
+          <Text style={[s.menuSub, primary && { color: "#ccc" }]}>
+            {subtitle}
           </Text>
-          {!!subtitle && (
-            <Text style={[s.menuSub, primary && { color: "#ccc" }]}>
-              {subtitle}
-            </Text>
-          )}
-        </View>
-        <Text style={[s.chevron, primary && { color: "#fff" }]}>›</Text>
-      </Pressable>
-    </Link>
+        )}
+      </View>
+      <Text style={[s.chevron, primary && { color: "#fff" }]}>›</Text>
+    </Pressable>
   );
 }
-
 export default function Home() {
   const db = useSQLiteContext();
   const [debtors, setDebtors] = useState<DebtorRow[]>([]);
@@ -47,6 +51,31 @@ export default function Home() {
       getDebtors(db).then(setDebtors);
     }, [db]),
   );
+
+  useEffect(() => {
+    (async () => {
+      await setupNotifications();
+      await rescheduleReminders(db);
+
+      // TEST — keyin o'chirish
+      // (rescheduleReminders hammasini bekor qiladi, shuning uchun undan KEYIN)
+      await Notifications.scheduleNotificationAsync({
+        content: { title: "Qarz eslatmasi", body: "Eslatma ishlayapti ✓" },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: 10,
+          channelId: CHANNEL_ID,
+        },
+      });
+
+      // TEST — keyin o'chirish
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      console.log(`Rejalashtirilgan eslatmalar: ${scheduled.length} ta`);
+      scheduled
+        .slice(0, 3)
+        .forEach((n, i) => console.log(`${i + 1}.`, n.content.body));
+    })().catch((e) => console.warn("Eslatmalarni sozlashda xato:", e));
+  }, [db]);
 
   const total = debtors.reduce((sum, d) => sum + d.balance, 0);
   const overdue = debtors.filter((d) => d.status === "overdue").length;
