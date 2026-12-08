@@ -2,6 +2,7 @@ import { countCustomers } from "@/db/customers";
 import { getSetting, LAST_BACKUP_AT, setSetting } from "@/db/settings";
 import type { Customer, Debt, Payment } from "@/db/types";
 import { rescheduleReminders } from "@/notifications/schedule";
+import { resumeLock, suspendLock } from "@/security/LockProvider";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as LegacyFS from "expo-file-system/legacy";
@@ -110,12 +111,18 @@ export async function exportBackup(db: SQLiteDatabase) {
   const file = new File(Paths.cache, backupFileName(data.exportedAt));
   await writeTextFile(file, JSON.stringify(data));
 
-  // ulashish oynasi yopilganda resolve bo'ladi
-  await Sharing.shareAsync(file.uri, {
-    mimeType: "application/json",
-    UTI: "public.json",
-    dialogTitle: "Backup'ni yuborish",
-  });
+  // ulashish oynasi yopilganda resolve bo'ladi.
+  // Ilova bu vaqtda background'ga o'tadi — qaytganda PIN so'ralmasin.
+  suspendLock();
+  try {
+    await Sharing.shareAsync(file.uri, {
+      mimeType: "application/json",
+      UTI: "public.json",
+      dialogTitle: "Backup'ni yuborish",
+    });
+  } finally {
+    resumeLock();
+  }
 
   await setSetting(db, LAST_BACKUP_AT, String(Date.now()));
 
@@ -137,10 +144,17 @@ export async function pickBackupFile(): Promise<BackupData | null> {
   // sandbox'idan tashqarida — expo-file-system uni o'qimaydi ("Missing 'READ' permission").
   // Nusxasiz picker content:// URI qaytaradi, File.text() uni ContentResolver orqali o'qiydi
   // (Expo Go'da ham, development build'da ham).
-  const result = await DocumentPicker.getDocumentAsync({
-    type: "*/*",
-    copyToCacheDirectory: Platform.OS !== "android",
-  });
+  // picker ochiq turganda ilova background'da — qaytganda PIN so'ralmasin
+  suspendLock();
+  let result: DocumentPicker.DocumentPickerResult;
+  try {
+    result = await DocumentPicker.getDocumentAsync({
+      type: "*/*",
+      copyToCacheDirectory: Platform.OS !== "android",
+    });
+  } finally {
+    resumeLock();
+  }
   if (result.canceled) return null;
   const uri = result.assets[0]?.uri;
   if (!uri) return null;

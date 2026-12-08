@@ -7,6 +7,13 @@ import {
 } from "@/backup/backup";
 import { Hint, Icon, pressable, Section } from "@/components/form";
 import { getSetting, LAST_BACKUP_AT } from "@/db/settings";
+import { ChangePinModal } from "@/security/ChangePinModal";
+import {
+  authenticateBiometric,
+  canUseBiometric,
+  isBiometricEnabled,
+  setBiometricEnabled,
+} from "@/security/pin";
 import { colors, fontSize, radius, spacing, touch } from "@/theme";
 import { formatDate } from "@/utils/date";
 import { router, useFocusEffect } from "expo-router";
@@ -18,6 +25,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
@@ -43,6 +51,35 @@ export default function Settings() {
   }, [db]);
 
   useFocusEffect(loadLastBackup);
+
+  // ---------- Xavfsizlik ----------
+  const [changePinOpen, setChangePinOpen] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricOn, setBiometricOn] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      canUseBiometric().then(setBiometricAvailable);
+      isBiometricEnabled()
+        .then(setBiometricOn)
+        .catch(() => setBiometricOn(false));
+    }, []),
+  );
+
+  async function toggleBiometric(value: boolean) {
+    // yoqishdan oldin bir marta tasdiqlanadi
+    if (
+      value &&
+      !(await authenticateBiometric("Barmoq izini tasdiqlang", "Bekor qilish"))
+    )
+      return;
+    try {
+      await setBiometricEnabled(value);
+      setBiometricOn(value);
+    } catch {
+      Alert.alert("Xato", "Sozlamani saqlab bo'lmadi. Qaytadan urinib ko'ring.");
+    }
+  }
 
   async function handleExport() {
     setExporting(true);
@@ -170,6 +207,36 @@ export default function Settings() {
           </View>
         </View>
       </Section>
+
+      <Section icon="lock" title="Xavfsizlik">
+        <Pressable
+          style={pressable(s.outlineBtn)}
+          onPress={() => setChangePinOpen(true)}
+          accessibilityRole="button"
+        >
+          <Icon name="key" color={colors.primary} />
+          <Text style={s.outlineBtnText}>PIN'ni o'zgartirish</Text>
+        </Pressable>
+
+        {biometricAvailable && (
+          <View style={s.switchRow}>
+            <Icon name="fingerprint" color={colors.primary} />
+            <Text style={s.switchText}>Barmoq izi bilan kirish</Text>
+            <Switch
+              value={biometricOn}
+              onValueChange={toggleBiometric}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.surface}
+              accessibilityLabel="Barmoq izi bilan kirish"
+            />
+          </View>
+        )}
+      </Section>
+
+      <ChangePinModal
+        visible={changePinOpen}
+        onClose={() => setChangePinOpen(false)}
+      />
     </ScrollView>
   );
 }
@@ -221,6 +288,29 @@ const s = StyleSheet.create({
     fontWeight: "700",
     color: colors.danger,
   },
+  outlineBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    minHeight: touch.button,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  outlineBtnText: {
+    fontSize: fontSize.md,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: touch.button,
+  },
+  switchText: { flex: 1, fontSize: fontSize.md, color: colors.text },
   note: {
     flexDirection: "row",
     gap: spacing.sm,

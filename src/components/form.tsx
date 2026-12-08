@@ -52,6 +52,11 @@ const ICONS = {
   backup: sym("externaldrive.fill", "backup"),
   upload: sym("square.and.arrow.up", "upload"),
   restore: sym("arrow.counterclockwise", "restore"),
+  lock: sym("lock.fill", "lock"),
+  key: sym("key.fill", "key"),
+  fingerprint: sym("touchid", "fingerprint"),
+  backspace: sym("delete.left", "backspace"),
+  close: sym("xmark", "close"),
 };
 
 export type IconName = keyof typeof ICONS;
