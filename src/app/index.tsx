@@ -1,98 +1,151 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Link, router, useFocusEffect } from "expo-router";
+import { useSQLiteContext } from "expo-sqlite";
+import { useCallback, useState } from "react";
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { getDebtors, type DebtorRow } from "@/db/debtors";
+import { formatShortDate } from "@/utils/date";
+import { formatMoney } from "@/utils/format";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+function StatusBadge({ row }: { row: DebtorRow }) {
+  const { status, daysLeft, nextDueDate } = row;
+  if (status === "overdue")
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <View style={[s.badge, s.red]}>
+        <Text style={s.redText}>{-daysLeft!} kun o'tdi</Text>
+      </View>
     );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+  if (status === "due_soon")
+    return (
+      <View style={[s.badge, s.yellow]}>
+        <Text style={s.yellowText}>{daysLeft === 0 ? "Bugun" : "Ertaga"}</Text>
+      </View>
+    );
+  return <Text style={s.muted}>{formatShortDate(nextDueDate!)}</Text>;
+}
+
+export default function Debtors() {
+  const db = useSQLiteContext();
+  const [rows, setRows] = useState<DebtorRow[]>([]);
+  const [query, setQuery] = useState("");
+
+  useFocusEffect(
+    useCallback(() => {
+      getDebtors(db).then(setRows);
+    }, [db]),
+  );
+
+  const total = rows.reduce((sum, r) => sum + r.balance, 0);
+
+  const q = query.trim().toLowerCase();
+  const digits = q.replace(/\D/g, "");
+  const filtered = q
+    ? rows.filter(
+        (r) =>
+          r.customer.full_name.toLowerCase().includes(q) ||
+          (digits.length > 0 &&
+            r.customer.phone.replace(/\D/g, "").includes(digits)),
+      )
+    : rows;
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <View style={s.screen}>
+      <FlatList
+        data={filtered}
+        keyExtractor={(r) => String(r.customer.id)}
+        contentContainerStyle={s.list}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={{ gap: 12, marginBottom: 8 }}>
+            <View style={s.totalCard}>
+              <Text style={s.muted}>Jami qarz · {rows.length} kishi</Text>
+              <Text style={s.totalValue}>{formatMoney(total)}</Text>
+            </View>
+            <TextInput
+              style={s.search}
+              placeholder="Ism yoki telefon"
+              value={query}
+              onChangeText={setQuery}
+            />
+          </View>
+        }
+        ListEmptyComponent={
+          <Text style={s.empty}>
+            {q ? "Hech kim topilmadi" : "Hozircha qarzdorlar yo'q"}
+          </Text>
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            style={s.row}
+            onPress={() =>
+              router.push({
+                pathname: "/customer/[id]",
+                params: { id: item.customer.id },
+              })
+            }
+          >
+            <View style={{ flex: 1, gap: 4, alignItems: "flex-start" }}>
+              <Text style={s.name}>{item.customer.full_name}</Text>
+              <StatusBadge row={item} />
+            </View>
+            <Text style={s.amount}>{formatMoney(item.balance)}</Text>
+          </Pressable>
+        )}
+      />
+
+      <Link href="/debt/new" asChild>
+        <Pressable style={s.fab}>
+          <Text style={s.fabText}>+ Qarz yozish</Text>
+        </Pressable>
+      </Link>
+    </View>
   );
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#fff" },
+  list: { padding: 16, paddingBottom: 100 },
+  totalCard: { backgroundColor: "#f2f2f2", borderRadius: 10, padding: 14 },
+  totalValue: { fontSize: 24, fontWeight: "600", marginTop: 2 },
+  search: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: "#eee",
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+  name: { fontSize: 16, fontWeight: "500" },
+  amount: { fontSize: 16, fontWeight: "600" },
+  muted: { color: "#666", fontSize: 13 },
+  badge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
+  red: { backgroundColor: "#fdecec" },
+  redText: { color: "#c62828", fontSize: 12 },
+  yellow: { backgroundColor: "#fff4d6" },
+  yellowText: { color: "#8a5a00", fontSize: 12 },
+  empty: { textAlign: "center", color: "#888", marginTop: 40 },
+  fab: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 24,
+    backgroundColor: "#111",
+    borderRadius: 10,
+    padding: 16,
+    alignItems: "center",
   },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  fabText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });
