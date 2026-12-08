@@ -1,12 +1,14 @@
+import { getBackupReminder } from "@/backup/backup";
 import { getDebtors, type DebtorRow } from "@/db/debtors";
 import {
+  CHANNEL_ID,
   rescheduleReminders,
   setupNotifications,
 } from "@/notifications/schedule";
-import { CHANNEL_ID } from "@/notifications/schedule"; // TEST — keyin o'chirish
+import { colors, fontSize, radius, spacing } from "@/theme";
 import { formatMoney } from "@/utils/format";
-import { Link, router, useFocusEffect, type Href } from "expo-router";
 import * as Notifications from "expo-notifications"; // TEST — keyin o'chirish
+import { router, useFocusEffect, type Href } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -52,6 +54,16 @@ export default function Home() {
     }, [db]),
   );
 
+  // backup eslatmasi (sariq banner)
+  const [backupWarning, setBackupWarning] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      getBackupReminder(db)
+        .then(setBackupWarning)
+        .catch(() => setBackupWarning(null));
+    }, [db]),
+  );
+
   useEffect(() => {
     (async () => {
       await setupNotifications();
@@ -83,28 +95,57 @@ export default function Home() {
 
   return (
     <ScrollView contentContainerStyle={s.container}>
+      {!!backupWarning && (
+        <Pressable
+          style={({ pressed }) => [s.banner, pressed && s.bannerPressed]}
+          onPress={() => router.push("/settings")}
+          accessibilityRole="button"
+        >
+          <Text style={s.bannerIcon}>⚠️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.bannerText}>{backupWarning}</Text>
+            <Text style={s.bannerLink}>Backup qilish ›</Text>
+          </View>
+        </Pressable>
+      )}
+
       <View style={s.totalCard}>
         <Text style={s.muted}>Jami qarz</Text>
         <Text style={s.totalValue}>{formatMoney(total)}</Text>
         <Text style={s.muted}>{debtors.length} kishi qarzdor</Text>
       </View>
 
-      <Link href="/debtors" asChild>
-        <Pressable style={s.statsRow}>
-          <View style={[s.stat, { backgroundColor: "#fdecec" }]}>
-            <Text style={[s.statValue, { color: "#c62828" }]}>{overdue}</Text>
-            <Text style={{ color: "#c62828", fontSize: 13 }}>
-              Muddati o'tgan
-            </Text>
-          </View>
-          <View style={[s.stat, { backgroundColor: "#fff4d6" }]}>
-            <Text style={[s.statValue, { color: "#8a5a00" }]}>{dueSoon}</Text>
-            <Text style={{ color: "#8a5a00", fontSize: 13 }}>
-              Bugun / ertaga
-            </Text>
-          </View>
+      <View style={s.statsRow}>
+        <Pressable
+          style={[s.stat, { backgroundColor: "#fdecec" }]}
+          onPress={() =>
+            router.push({
+              pathname: "/debtors",
+              params: { filter: "overdue" },
+            })
+          }
+        >
+          <Text style={[s.statValue, { color: "#c62828" }]}>{overdue}</Text>
+          <Text style={{ color: "#c62828", fontSize: 13 }}>
+            Muddati o'tgan
+          </Text>
         </Pressable>
-      </Link>
+
+        <Pressable
+          style={[s.stat, { backgroundColor: "#fff4d6" }]}
+          onPress={() =>
+            router.push({
+              pathname: "/debtors",
+              params: { filter: "due_soon" },
+            })
+          }
+        >
+          <Text style={[s.statValue, { color: "#8a5a00" }]}>{dueSoon}</Text>
+          <Text style={{ color: "#8a5a00", fontSize: 13 }}>
+            Bugun / ertaga
+          </Text>
+        </Pressable>
+      </View>
 
       <MenuButton href="/debt/new" icon="➕" title="Qarz yozish" primary />
       <MenuButton
@@ -119,6 +160,7 @@ export default function Home() {
         title="Barcha mijozlar"
         subtitle="Qarzini to'laganlar ham"
       />
+      <MenuButton href="/settings" icon="⚙️" title="Sozlamalar" />
     </ScrollView>
   );
 }
@@ -145,4 +187,25 @@ const s = StyleSheet.create({
   menuTitle: { fontSize: 17, fontWeight: "500" },
   menuSub: { fontSize: 13, color: "#666", marginTop: 2 },
   chevron: { fontSize: 24, color: "#999" },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.warningLight,
+  },
+  bannerPressed: { opacity: 0.7 },
+  bannerIcon: { fontSize: fontSize.xl },
+  bannerText: {
+    fontSize: fontSize.md,
+    fontWeight: "600",
+    color: colors.warning,
+  },
+  bannerLink: {
+    fontSize: fontSize.md,
+    color: colors.warning,
+    marginTop: spacing.xs,
+    textDecorationLine: "underline",
+  },
 });

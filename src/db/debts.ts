@@ -23,3 +23,31 @@ export function getDebtsByCustomer(db: SQLiteDatabase, customerId: number) {
     customerId,
   );
 }
+
+export function getDebt(db: SQLiteDatabase, id: number) {
+  return db.getFirstAsync<Debt>("SELECT * FROM debts WHERE id = ?", id);
+}
+
+type DebtUpdate = {
+  description: string;
+  amount: number;
+  dueDate: number;
+};
+
+export async function updateDebt(
+  db: SQLiteDatabase,
+  id: number,
+  d: DebtUpdate,
+) {
+  await db.runAsync(
+    "UPDATE debts SET description = ?, amount = ?, due_date = ? WHERE id = ?",
+    d.description.trim(),
+    d.amount,
+    d.dueDate,
+    id,
+  );
+}
+
+export async function deleteDebt(db: SQLiteDatabase, id: number) {
+  await db.runAsync("DELETE FROM debts WHERE id = ?", id);
+}

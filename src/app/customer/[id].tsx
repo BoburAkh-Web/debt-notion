@@ -1,6 +1,14 @@
 import { getCustomerDetails, type CustomerDetails } from "@/db/customerDetails";
+import { deleteDebt } from "@/db/debts";
+import { deletePayment } from "@/db/payments";
 import type { Debt, Payment } from "@/db/types";
-import { getUnpaidDebts, type Summary } from "@/logic/balance";
+import {
+  canDeleteDebt,
+  getUnpaidDebts,
+  type Summary,
+} from "@/logic/balance";
+import { rescheduleReminders } from "@/notifications/schedule";
+import { colors } from "@/theme";
 import { formatShortDate } from "@/utils/date";
 import { formatMoney } from "@/utils/format";
 import {
@@ -12,6 +20,7 @@ import {
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useState } from "react";
 import {
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -55,14 +64,80 @@ export default function CustomerScreen() {
   const db = useSQLiteContext();
   const [data, setData] = useState<CustomerDetails | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      getCustomerDetails(db, customerId).then(setData);
-    }, [db, customerId]),
-  );
+  const load = useCallback(() => {
+    getCustomerDetails(db, customerId).then(setData);
+  }, [db, customerId]);
+
+  useFocusEffect(load);
 
   if (!data?.customer) return null;
   const { customer, debts, payments, totalPaid, summary } = data;
+
+  function editItem(h: HistoryItem) {
+    if (h.kind === "debt")
+      router.push({
+        pathname: "/debt/edit/[id]",
+        params: { id: String(h.debt.id) },
+      });
+    else
+      router.push({
+        pathname: "/payment/edit/[id]",
+        params: { id: String(h.payment.id) },
+      });
+  }
+
+  function deleteItem(h: HistoryItem) {
+    if (h.kind === "debt") {
+      const totalDebts = debts.reduce((sum, d) => sum + d.amount, 0);
+      if (!canDeleteDebt(totalDebts, totalPaid, h.debt.amount)) {
+        Alert.alert(
+          "O'chirib bo'lmaydi",
+          "Bu qarzni o'chirib bo'lmaydi: mijozning to'lovlari qolgan qarzlardan oshib ketadi. Avval to'lovni tahrirlang yoki o'chiring.",
+        );
+        return;
+      }
+    }
+
+    Alert.alert(
+      "Rostdan o'chirasizmi?",
+      h.kind === "debt"
+        ? `${h.debt.description} · ${formatMoney(h.debt.amount)}`
+        : `To'lov · ${formatMoney(h.payment.amount)}`,
+      [
+        { text: "Bekor qilish", style: "cancel" },
+        {
+          text: "O'chirish",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              if (h.kind === "debt") await deleteDebt(db, h.debt.id);
+              else await deletePayment(db, h.payment.id);
+              rescheduleReminders(db).catch(() => {});
+              load();
+            } catch {
+              Alert.alert("Xato", "O'chirishda xato. Qaytadan urinib ko'ring");
+            }
+          },
+        },
+      ],
+      { cancelable: true },
+    );
+  }
+
+  function openActions(h: HistoryItem) {
+    Alert.alert(
+      h.kind === "debt" ? h.debt.description : "To'lov",
+      h.kind === "debt"
+        ? `${formatMoney(h.debt.amount)} · muddat ${formatShortDate(h.debt.due_date)}`
+        : `${formatMoney(h.payment.amount)} · ${formatShortDate(h.payment.created_at)}`,
+      [
+        { text: "Tahrirlash", onPress: () => editItem(h) },
+        { text: "O'chirish", style: "destructive", onPress: () => deleteItem(h) },
+        { text: "Bekor qilish", style: "cancel" },
+      ],
+      { cancelable: true },
+    );
+  }
 
   const unpaidIds = new Set(
     getUnpaidDebts(debts, totalPaid).map((u) => u.debt.id),
@@ -87,7 +162,27 @@ export default function CustomerScreen() {
 
   return (
     <ScrollView contentContainerStyle={s.container}>
-      <Stack.Screen options={{ title: customer.full_name }} />
+      <Stack.Screen
+        options={{
+          title: customer.full_name,
+          headerRight: () => (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/customer/edit/[id]",
+                  params: { id: String(customerId) },
+                })
+              }
+              style={s.headerBtn}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Mijozni tahrirlash"
+            >
+              <Text style={s.headerBtnText}>✏️ Tahrirlash</Text>
+            </Pressable>
+          ),
+        }}
+      />
 
       <View style={s.header}>
         <Text style={s.phone}>{customer.phone}</Text>
@@ -138,7 +233,12 @@ export default function CustomerScreen() {
       <Text style={s.sectionTitle}>Tarix</Text>
       {history.map((h) =>
         h.kind === "debt" ? (
-          <View key={h.key} style={s.row}>
+          <Pressable
+            key={h.key}
+            style={({ pressed }) => [s.row, pressed && s.rowPressed]}
+            onPress={() => openActions(h)}
+            accessibilityRole="button"
+          >
             <View style={{ flex: 1 }}>
               <Text style={[s.rowTitle, h.isPaid && s.paidText]}>
                 {h.debt.description}
@@ -152,9 +252,14 @@ export default function CustomerScreen() {
             <Text style={[s.rowAmount, h.isPaid && s.paidText]}>
               +{formatMoney(h.debt.amount)}
             </Text>
-          </View>
+          </Pressable>
         ) : (
-          <View key={h.key} style={s.row}>
+          <Pressable
+            key={h.key}
+            style={({ pressed }) => [s.row, pressed && s.rowPressed]}
+            onPress={() => openActions(h)}
+            accessibilityRole="button"
+          >
             <View style={{ flex: 1 }}>
               <Text style={s.rowTitle}>To'lov</Text>
               <Text style={s.muted}>
@@ -164,7 +269,7 @@ export default function CustomerScreen() {
             <Text style={[s.rowAmount, { color: "#2e7d32" }]}>
               −{formatMoney(h.payment.amount)}
             </Text>
-          </View>
+          </Pressable>
         ),
       )}
     </ScrollView>
@@ -219,4 +324,7 @@ const s = StyleSheet.create({
   rowAmount: { fontSize: 15, fontWeight: "500" },
   paidText: { color: "#999", textDecorationLine: "line-through" },
   muted: { color: "#666", fontSize: 12, marginTop: 2 },
+  rowPressed: { backgroundColor: colors.background },
+  headerBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
+  headerBtnText: { color: colors.primary, fontSize: 16, fontWeight: "600" },
 });

@@ -1,4 +1,10 @@
-import { Link, router, useFocusEffect } from "expo-router";
+import {
+  Link,
+  Stack,
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+} from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useState } from "react";
 import {
@@ -12,6 +18,12 @@ import {
 import { getDebtors, type DebtorRow } from "@/db/debtors";
 import { formatShortDate } from "@/utils/date";
 import { formatMoney } from "@/utils/format";
+
+const FILTER_TITLES = {
+  overdue: "Muddati o'tganlar",
+  due_soon: "Bugun / ertaga",
+} as const;
+type Filter = keyof typeof FILTER_TITLES;
 
 function StatusBadge({ row }: { row: DebtorRow }) {
   const { status, daysLeft, nextDueDate } = row;
@@ -41,21 +53,36 @@ export default function Debtors() {
     }, [db]),
   );
 
-  const total = rows.reduce((sum, r) => sum + r.balance, 0);
+  const { filter } = useLocalSearchParams<{ filter?: Filter }>();
+
+  // avval status bo'yicha, keyin qidiruv bo'yicha
+  const base = filter ? rows.filter((r) => r.status === filter) : rows;
+  const total = base.reduce((sum, r) => sum + r.balance, 0);
 
   const q = query.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
   const filtered = q
-    ? rows.filter(
+    ? base.filter(
         (r) =>
           r.customer.full_name.toLowerCase().includes(q) ||
           (digits.length > 0 &&
             r.customer.phone.replace(/\D/g, "").includes(digits)),
       )
-    : rows;
+    : base;
+
+  const emptyText = q
+    ? "Hech kim topilmadi"
+    : filter === "overdue"
+      ? "Muddati o'tgan qarzdor yo'q"
+      : filter === "due_soon"
+        ? "Bugun va ertaga muddati tugaydigan qarz yo'q"
+        : "Hozircha qarzdorlar yo'q";
 
   return (
     <View style={s.screen}>
+      <Stack.Screen
+        options={{ title: filter ? FILTER_TITLES[filter] : "Qarzdorlar" }}
+      />
       <FlatList
         data={filtered}
         keyExtractor={(r) => String(r.customer.id)}
@@ -64,7 +91,7 @@ export default function Debtors() {
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 8 }}>
             <View style={s.totalCard}>
-              <Text style={s.muted}>Jami qarz · {rows.length} kishi</Text>
+              <Text style={s.muted}>Jami qarz · {base.length} kishi</Text>
               <Text style={s.totalValue}>{formatMoney(total)}</Text>
             </View>
             <TextInput
@@ -75,11 +102,7 @@ export default function Debtors() {
             />
           </View>
         }
-        ListEmptyComponent={
-          <Text style={s.empty}>
-            {q ? "Hech kim topilmadi" : "Hozircha qarzdorlar yo'q"}
-          </Text>
-        }
+        ListEmptyComponent={<Text style={s.empty}>{emptyText}</Text>}
         renderItem={({ item }) => (
           <Pressable
             style={s.row}

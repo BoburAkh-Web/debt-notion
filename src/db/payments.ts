@@ -20,3 +20,19 @@ export function getPaymentsByCustomer(db: SQLiteDatabase, customerId: number) {
     customerId,
   );
 }
+
+export function getPayment(db: SQLiteDatabase, id: number) {
+  return db.getFirstAsync<Payment>("SELECT * FROM payments WHERE id = ?", id);
+}
+
+export async function updatePayment(
+  db: SQLiteDatabase,
+  id: number,
+  amount: number,
+) {
+  await db.runAsync("UPDATE payments SET amount = ? WHERE id = ?", amount, id);
+}
+
+export async function deletePayment(db: SQLiteDatabase, id: number) {
+  await db.runAsync("DELETE FROM payments WHERE id = ?", id);
+}

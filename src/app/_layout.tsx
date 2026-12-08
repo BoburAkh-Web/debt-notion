@@ -15,6 +15,19 @@ export default function RootLayout() {
           name="payment/[customerId]"
           options={{ title: "To'lov" }}
         />
+        <Stack.Screen
+          name="debt/edit/[id]"
+          options={{ title: "Qarzni tahrirlash" }}
+        />
+        <Stack.Screen
+          name="payment/edit/[id]"
+          options={{ title: "To'lovni tahrirlash" }}
+        />
+        <Stack.Screen
+          name="customer/edit/[id]"
+          options={{ title: "Mijozni tahrirlash" }}
+        />
+        <Stack.Screen name="settings" options={{ title: "Sozlamalar" }} />
       </Stack>
     </SQLiteProvider>
   );

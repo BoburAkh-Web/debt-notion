@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 export async function migrateDb(db: SQLiteDatabase) {
   // har ochilishda yoqilishi kerak (connection'ga bog'liq)
@@ -43,6 +43,16 @@ export async function migrateDb(db: SQLiteDatabase) {
       CREATE INDEX IF NOT EXISTS idx_payments_customer ON payments(customer_id);
     `);
     currentVersion = 1;
+  }
+
+  if (currentVersion === 1) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+    currentVersion = 2;
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

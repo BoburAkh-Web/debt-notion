@@ -34,6 +34,35 @@ export function getUnpaidDebts(debts: Debt[], totalPaid: number) {
   return unpaid;
 }
 
+// ---------- Tahrirlash / o'chirish validatsiyasi ----------
+// Invariant: har bir mijoz uchun SUM(to'lovlar) <= SUM(qarzlar)
+
+export function canUpdateDebt(
+  totalDebts: number,
+  totalPaid: number,
+  oldAmount: number,
+  newAmount: number,
+): boolean {
+  return totalDebts - oldAmount + newAmount >= totalPaid;
+}
+
+export function canDeleteDebt(
+  totalDebts: number,
+  totalPaid: number,
+  amount: number,
+): boolean {
+  return totalDebts - amount >= totalPaid;
+}
+
+// to'lovni tahrirlashda qo'yish mumkin bo'lgan eng katta summa
+export function maxPaymentAmount(
+  totalDebts: number,
+  totalPaid: number,
+  oldAmount: number,
+): number {
+  return totalDebts - (totalPaid - oldAmount);
+}
+
 export function summarize(
   debts: Debt[],
   totalPaid: number,
