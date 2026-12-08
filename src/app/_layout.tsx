@@ -9,6 +9,10 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: "Qarzdorlar" }} />
         <Stack.Screen name="debt/new" options={{ title: "Qarz yozish" }} />
         <Stack.Screen name="customer/[id]" options={{ title: "Mijoz" }} />
+        <Stack.Screen
+          name="payment/[customerId]"
+          options={{ title: "To'lov" }}
+        />
       </Stack>
     </SQLiteProvider>
   );
