@@ -1,151 +1,119 @@
-import { Link, router, useFocusEffect } from "expo-router";
+import { Link, useFocusEffect, type Href } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { getDebtors, type DebtorRow } from "@/db/debtors";
-import { formatShortDate } from "@/utils/date";
 import { formatMoney } from "@/utils/format";
 
-function StatusBadge({ row }: { row: DebtorRow }) {
-  const { status, daysLeft, nextDueDate } = row;
-  if (status === "overdue")
-    return (
-      <View style={[s.badge, s.red]}>
-        <Text style={s.redText}>{-daysLeft!} kun o'tdi</Text>
-      </View>
-    );
-  if (status === "due_soon")
-    return (
-      <View style={[s.badge, s.yellow]}>
-        <Text style={s.yellowText}>{daysLeft === 0 ? "Bugun" : "Ertaga"}</Text>
-      </View>
-    );
-  return <Text style={s.muted}>{formatShortDate(nextDueDate!)}</Text>;
+function MenuButton({
+  href,
+  icon,
+  title,
+  subtitle,
+  primary,
+}: {
+  href: Href;
+  icon: string;
+  title: string;
+  subtitle?: string;
+  primary?: boolean;
+}) {
+  return (
+    <Link href={href} asChild>
+      <Pressable style={[s.menuBtn, primary && s.menuBtnPrimary]}>
+        <Text style={s.menuIcon}>{icon}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.menuTitle, primary && { color: "#fff" }]}>
+            {title}
+          </Text>
+          {!!subtitle && (
+            <Text style={[s.menuSub, primary && { color: "#ccc" }]}>
+              {subtitle}
+            </Text>
+          )}
+        </View>
+        <Text style={[s.chevron, primary && { color: "#fff" }]}>›</Text>
+      </Pressable>
+    </Link>
+  );
 }
 
-export default function Debtors() {
+export default function Home() {
   const db = useSQLiteContext();
-  const [rows, setRows] = useState<DebtorRow[]>([]);
-  const [query, setQuery] = useState("");
+  const [debtors, setDebtors] = useState<DebtorRow[]>([]);
 
   useFocusEffect(
     useCallback(() => {
-      getDebtors(db).then(setRows);
+      getDebtors(db).then(setDebtors);
     }, [db]),
   );
 
-  const total = rows.reduce((sum, r) => sum + r.balance, 0);
-
-  const q = query.trim().toLowerCase();
-  const digits = q.replace(/\D/g, "");
-  const filtered = q
-    ? rows.filter(
-        (r) =>
-          r.customer.full_name.toLowerCase().includes(q) ||
-          (digits.length > 0 &&
-            r.customer.phone.replace(/\D/g, "").includes(digits)),
-      )
-    : rows;
+  const total = debtors.reduce((sum, d) => sum + d.balance, 0);
+  const overdue = debtors.filter((d) => d.status === "overdue").length;
+  const dueSoon = debtors.filter((d) => d.status === "due_soon").length;
 
   return (
-    <View style={s.screen}>
-      <FlatList
-        data={filtered}
-        keyExtractor={(r) => String(r.customer.id)}
-        contentContainerStyle={s.list}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={{ gap: 12, marginBottom: 8 }}>
-            <View style={s.totalCard}>
-              <Text style={s.muted}>Jami qarz · {rows.length} kishi</Text>
-              <Text style={s.totalValue}>{formatMoney(total)}</Text>
-            </View>
-            <TextInput
-              style={s.search}
-              placeholder="Ism yoki telefon"
-              value={query}
-              onChangeText={setQuery}
-            />
-          </View>
-        }
-        ListEmptyComponent={
-          <Text style={s.empty}>
-            {q ? "Hech kim topilmadi" : "Hozircha qarzdorlar yo'q"}
-          </Text>
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            style={s.row}
-            onPress={() =>
-              router.push({
-                pathname: "/customer/[id]",
-                params: { id: item.customer.id },
-              })
-            }
-          >
-            <View style={{ flex: 1, gap: 4, alignItems: "flex-start" }}>
-              <Text style={s.name}>{item.customer.full_name}</Text>
-              <StatusBadge row={item} />
-            </View>
-            <Text style={s.amount}>{formatMoney(item.balance)}</Text>
-          </Pressable>
-        )}
-      />
+    <ScrollView contentContainerStyle={s.container}>
+      <View style={s.totalCard}>
+        <Text style={s.muted}>Jami qarz</Text>
+        <Text style={s.totalValue}>{formatMoney(total)}</Text>
+        <Text style={s.muted}>{debtors.length} kishi qarzdor</Text>
+      </View>
 
-      <Link href="/debt/new" asChild>
-        <Pressable style={s.fab}>
-          <Text style={s.fabText}>+ Qarz yozish</Text>
+      <Link href="/debtors" asChild>
+        <Pressable style={s.statsRow}>
+          <View style={[s.stat, { backgroundColor: "#fdecec" }]}>
+            <Text style={[s.statValue, { color: "#c62828" }]}>{overdue}</Text>
+            <Text style={{ color: "#c62828", fontSize: 13 }}>
+              Muddati o'tgan
+            </Text>
+          </View>
+          <View style={[s.stat, { backgroundColor: "#fff4d6" }]}>
+            <Text style={[s.statValue, { color: "#8a5a00" }]}>{dueSoon}</Text>
+            <Text style={{ color: "#8a5a00", fontSize: 13 }}>
+              Bugun / ertaga
+            </Text>
+          </View>
         </Pressable>
       </Link>
-    </View>
+
+      <MenuButton href="/debt/new" icon="➕" title="Qarz yozish" primary />
+      <MenuButton
+        href="/debtors"
+        icon="📋"
+        title="Qarzdorlar"
+        subtitle={`${debtors.length} kishi`}
+      />
+      <MenuButton
+        href="/customers"
+        icon="👥"
+        title="Barcha mijozlar"
+        subtitle="Qarzini to'laganlar ham"
+      />
+    </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#fff" },
-  list: { padding: 16, paddingBottom: 100 },
-  totalCard: { backgroundColor: "#f2f2f2", borderRadius: 10, padding: 14 },
-  totalValue: { fontSize: 24, fontWeight: "600", marginTop: 2 },
-  search: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  row: {
+  container: { padding: 16, gap: 12, backgroundColor: "#fff", flexGrow: 1 },
+  totalCard: { backgroundColor: "#f2f2f2", borderRadius: 12, padding: 16 },
+  totalValue: { fontSize: 28, fontWeight: "600", marginVertical: 2 },
+  muted: { color: "#666", fontSize: 13 },
+  statsRow: { flexDirection: "row", gap: 12 },
+  stat: { flex: 1, borderRadius: 12, padding: 14 },
+  statValue: { fontSize: 24, fontWeight: "600" },
+  menuBtn: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderColor: "#eee",
-  },
-  name: { fontSize: 16, fontWeight: "500" },
-  amount: { fontSize: 16, fontWeight: "600" },
-  muted: { color: "#666", fontSize: 13 },
-  badge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
-  red: { backgroundColor: "#fdecec" },
-  redText: { color: "#c62828", fontSize: 12 },
-  yellow: { backgroundColor: "#fff4d6" },
-  yellowText: { color: "#8a5a00", fontSize: 12 },
-  empty: { textAlign: "center", color: "#888", marginTop: 40 },
-  fab: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    bottom: 24,
-    backgroundColor: "#111",
-    borderRadius: 10,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 12,
     padding: 16,
-    alignItems: "center",
   },
-  fabText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  menuBtnPrimary: { backgroundColor: "#111", borderColor: "#111" },
+  menuIcon: { fontSize: 22 },
+  menuTitle: { fontSize: 17, fontWeight: "500" },
+  menuSub: { fontSize: 13, color: "#666", marginTop: 2 },
+  chevron: { fontSize: 24, color: "#999" },
 });

@@ -4,7 +4,10 @@ import type { Customer, Debt } from "./types";
 
 export type DebtorRow = Summary & { customer: Customer };
 
-export async function getDebtors(db: SQLiteDatabase): Promise<DebtorRow[]> {
+// barcha mijozlar (qarzi borlar ham, yo'qlar ham)
+export async function getCustomersWithSummary(
+  db: SQLiteDatabase,
+): Promise<DebtorRow[]> {
   const customers = await db.getAllAsync<Customer & { paid: number }>(`
     SELECT c.*,
       COALESCE((SELECT SUM(amount) FROM payments p WHERE p.customer_id = c.id), 0) AS paid
@@ -19,11 +22,16 @@ export async function getDebtors(db: SQLiteDatabase): Promise<DebtorRow[]> {
     byCustomer.set(d.customer_id, list);
   }
 
-  return customers
-    .map(({ paid, ...customer }) => ({
-      customer,
-      ...summarize(byCustomer.get(customer.id) ?? [], paid),
-    }))
+  return customers.map(({ paid, ...customer }) => ({
+    customer,
+    ...summarize(byCustomer.get(customer.id) ?? [], paid),
+  }));
+}
+
+// faqat qarzdorlar, muddati bo'yicha saralangan
+export async function getDebtors(db: SQLiteDatabase): Promise<DebtorRow[]> {
+  const all = await getCustomersWithSummary(db);
+  return all
     .filter((r) => r.balance > 0)
     .sort((a, b) => a.nextDueDate! - b.nextDueDate!);
 }
