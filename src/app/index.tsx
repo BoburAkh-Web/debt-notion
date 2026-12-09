@@ -1,13 +1,8 @@
 import { getBackupReminder } from "@/backup/backup";
 import { getDebtors, type DebtorRow } from "@/db/debtors";
-import {
-  CHANNEL_ID,
-  rescheduleReminders,
-  setupNotifications,
-} from "@/notifications/schedule";
+import { rescheduleReminders, setupNotifications } from "@/notifications/schedule";
 import { colors, fontSize, radius, spacing } from "@/theme";
 import { formatMoney } from "@/utils/format";
-import * as Notifications from "expo-notifications"; // TEST — keyin o'chirish
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useState } from "react";
@@ -68,24 +63,6 @@ export default function Home() {
     (async () => {
       await setupNotifications();
       await rescheduleReminders(db);
-
-      // TEST — keyin o'chirish
-      // (rescheduleReminders hammasini bekor qiladi, shuning uchun undan KEYIN)
-      await Notifications.scheduleNotificationAsync({
-        content: { title: "Qarz eslatmasi", body: "Eslatma ishlayapti ✓" },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 10,
-          channelId: CHANNEL_ID,
-        },
-      });
-
-      // TEST — keyin o'chirish
-      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-      console.log(`Rejalashtirilgan eslatmalar: ${scheduled.length} ta`);
-      scheduled
-        .slice(0, 3)
-        .forEach((n, i) => console.log(`${i + 1}.`, n.content.body));
     })().catch((e) => console.warn("Eslatmalarni sozlashda xato:", e));
   }, [db]);
 
